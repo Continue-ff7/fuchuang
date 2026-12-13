@@ -1,0 +1,13 @@
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:mysql://localhost:3306/fuchang?useSSL=false&serverTimezone=Asia/Shanghai&characterEncoding=utf8}
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:74704510fjc}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+
+# 本地开发时输出 MyBatis SQL、参数及影响行数。
+# 将 SQL_LOG_LEVEL 设置为 INFO 可关闭这类调试日志。
+logging:
+  level:
+    com.fuchang.mapper: ${SQL_LOG_LEVEL:DEBUG}
+    com.fuchang.service.impl.EventCacheServiceImpl: ${CACHE_LOG_LEVEL:DEBUG}

@@ -1,0 +1,6 @@
+package com.fuchang.dto;
+
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Pattern;
+
+public record SendCodeDTO(@NotBlank @Pattern(regexp = "1[3-9]\\d{9}") String phone) {}

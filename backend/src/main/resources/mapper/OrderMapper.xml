@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fuchang.mapper.OrderMapper">
+
+  <select id="selectByRequest" resultType="com.fuchang.entity.Order">
+    SELECT * FROM fc_order WHERE user_id = #{userId} AND request_key = #{requestKey}
+  </select>
+  <select id="countOccupied" resultType="int">
+    SELECT COALESCE(SUM(quantity), 0) FROM fc_order
+    WHERE user_id = #{userId} AND ticket_type_id = #{ticketTypeId} AND status IN ('PENDING', 'PAID')
+  </select>
+  <select id="selectByUser" resultType="com.fuchang.vo.OrderVO">
+    SELECT * FROM fc_order WHERE user_id = #{userId} ORDER BY created_at DESC, id DESC LIMIT 100
+  </select>
+  <select id="selectOwned" resultType="com.fuchang.vo.OrderVO">
+    SELECT * FROM fc_order WHERE id = #{id} AND user_id = #{userId}
+  </select>
+  <select id="selectForUpdate" resultType="com.fuchang.entity.Order">
+    SELECT * FROM fc_order WHERE id = #{id} FOR UPDATE
+  </select>
+  <select id="selectExpiredIds" resultType="string">
+    SELECT id FROM fc_order WHERE status = 'PENDING' AND expires_at &lt;= #{now}
+    ORDER BY expires_at LIMIT #{limit}
+  </select>
+  <update id="markPaid">
+    UPDATE fc_order SET status = 'PAID', paid_at = #{now} WHERE id = #{id} AND status = 'PENDING'
+  </update>
+  <update id="markClosed">
+    UPDATE fc_order SET status = 'CLOSED', closed_at = #{now} WHERE id = #{id} AND status = 'PENDING'
+  </update>
+  <select id="selectByOrganizer" resultType="com.fuchang.vo.OrderVO">
+    SELECT o.*, u.nickname AS buyer_name FROM fc_order o
+    JOIN fc_event e ON e.id = o.event_id JOIN fc_user u ON u.id = o.user_id
+    WHERE e.organizer_id = #{organizerId} ORDER BY o.created_at DESC LIMIT 100
+  </select>
+</mapper>

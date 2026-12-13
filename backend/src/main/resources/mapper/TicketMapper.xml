@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fuchang.mapper.TicketMapper">
+
+  <select id="selectByOrder" resultType="com.fuchang.entity.Ticket">
+    SELECT * FROM fc_ticket WHERE order_id = #{orderId} ORDER BY id
+  </select>
+  <select id="selectForCheckIn" resultType="com.fuchang.vo.TicketCheckVO">
+    SELECT t.*, e.organizer_id, e.starts_at, e.ends_at, o.event_title, o.ticket_name
+    FROM fc_ticket t JOIN fc_order o ON t.order_id = o.id JOIN fc_event e ON o.event_id = e.id
+    WHERE t.code = #{code} FOR UPDATE
+  </select>
+  <update id="markUsed">
+    UPDATE fc_ticket SET status = 'USED', checked_at = #{now}, checked_by = #{organizerId}
+    WHERE id = #{id} AND status = 'VALID'
+  </update>
+</mapper>
