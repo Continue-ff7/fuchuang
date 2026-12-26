@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fuchang.mapper.QualificationMapper">
+<insert id="acquire">
+    INSERT INTO fc_early_qualification(ticket_type_id,user_id,request_id,created_at)
+    VALUES(#{ticketTypeId},#{userId},#{id},#{createdAt})
+  </insert>
+  <delete id="release">
+    DELETE FROM fc_early_qualification
+    WHERE ticket_type_id=#{ticket} AND user_id=#{user} AND request_id=#{id}
+  </delete>
+  <select id="active" resultType="com.fuchang.entity.EarlyRequest">
+    SELECT a.* FROM fc_early_qualification q JOIN fc_early_request a ON a.id=q.request_id
+    WHERE q.ticket_type_id=#{ticket}
+  </select>
+</mapper>

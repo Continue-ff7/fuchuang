@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fuchang.mapper.FeedMapper">
+
+  <!-- 一次集合插入冻结本次接收人。保留 follow_id，重新关注后不会匹配已取消的旧关系。 -->
+  <insert id="deliver">
+    INSERT INTO fc_feed_inbox(user_id, feed_id, follow_id)
+    SELECT user_id, #{feed.id}, id FROM fc_follow WHERE organizer_id = #{feed.organizerId}
+  </insert>
+
+  <select id="recipients" resultType="long">
+    SELECT user_id FROM fc_feed_inbox
+    WHERE feed_id = #{id} AND user_id &gt; #{after} ORDER BY user_id LIMIT #{size}
+  </select>
+
+  <select id="countInbox" resultType="long">
+    SELECT COUNT(*) FROM fc_feed_inbox WHERE user_id = #{user}
+  </select>
+
+  <select id="history" resultType="com.fuchang.entity.Feed">
+    SELECT f.id, f.published_at FROM fc_feed_inbox i JOIN fc_feed f ON f.id = i.feed_id
+    WHERE i.user_id = #{user} AND i.feed_id &gt; #{after} ORDER BY i.feed_id LIMIT 500
+  </select>
+
+  <sql id="received">
+    FROM fc_feed_inbox i
+    JOIN fc_feed f ON f.id = i.feed_id
+    JOIN fc_follow a ON a.id = i.follow_id AND a.user_id = i.user_id AND a.organizer_id = f.organizer_id
+    JOIN fc_event e ON e.id = f.event_id AND e.status = 'PUBLISHED'
+    WHERE i.user_id = #{user}
+  </sql>
+  <sql id="ids">
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+  </sql>
+
+  <!-- 即使缓存命中也校验当前关系和活动状态，已读标记属于当前用户。 -->
+  <select id="visible" resultType="com.fuchang.vo.FeedAccess">
+    SELECT f.id, f.event_id, f.organizer_id, f.published_at, (i.read_at IS NULL) AS unread
+    <include refid="received"/> AND i.feed_id IN <include refid="ids"/>
+  </select>
+  <select id="details" resultType="com.fuchang.vo.FeedItem">
+    SELECT id AS event_id, title, poster, category, theme, city, venue, starts_at
+    FROM fc_event WHERE id IN <include refid="ids"/> AND status = 'PUBLISHED'
+  </select>
+  <select id="organizers" resultType="com.fuchang.vo.FeedItem">
+    SELECT id AS organizer_id, nickname, avatar FROM fc_user WHERE id IN <include refid="ids"/>
+  </select>
+  <select id="unread" resultType="com.fuchang.entity.Feed">
+    SELECT f.id, f.published_at <include refid="received"/> AND i.read_at IS NULL LIMIT 1001
+  </select>
+  <select id="unreadTotal" resultType="long">
+    SELECT COUNT(*) <include refid="received"/> AND i.read_at IS NULL
+  </select>
+  <update id="markRead">
+    UPDATE fc_feed_inbox SET read_at = CURRENT_TIMESTAMP(3)
+    WHERE user_id = #{user} AND read_at IS NULL AND feed_id IN <include refid="ids"/>
+  </update>
+</mapper>

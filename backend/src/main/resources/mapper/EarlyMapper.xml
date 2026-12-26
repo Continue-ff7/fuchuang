@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.fuchang.mapper.EarlyMapper">
+
+  <select id="lock" resultType="com.fuchang.entity.EarlyRequest">
+    SELECT * FROM fc_early_request
+    WHERE id=#{id} FOR UPDATE
+  </select>
+  <select id="processing" resultType="int">
+    SELECT COUNT(*) FROM fc_early_request a JOIN fc_ticket_type t ON a.ticket_type_id=t.id
+    WHERE t.event_id=#{event} AND a.state='PENDING'
+  </select>
+  <select id="live" resultType="long">
+    SELECT t.id FROM fc_ticket_type t JOIN fc_event e ON t.event_id=e.id
+    WHERE t.sale_mode='SECKILL' AND e.status='PUBLISHED' AND COALESCE(t.sale_ends_at,e.sale_ends_at)>#{now}
+  </select>
+  <update id="claim">
+    UPDATE fc_early_request SET attempts=attempts+1,next_send=#{next}
+    WHERE id=#{id} AND state='PENDING' AND (attempts=0 OR next_send&lt;=#{now})
+  </update>
+  <select id="current" resultType="com.fuchang.entity.EarlyRequest">
+    SELECT a.* FROM fc_early_qualification q JOIN fc_early_request a ON q.request_id=a.id
+    WHERE q.ticket_type_id=#{ticket} AND q.user_id=#{user}
+  </select>
+</mapper>
