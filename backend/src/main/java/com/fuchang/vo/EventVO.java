@@ -12,7 +12,10 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class EventVO extends Event {
+    /** 平台精选标记，与购票状态和实时热度排行不同。 */
+    private boolean hot;
     private String organizerName;
+    private String organizerAvatar;
     private Integer minPriceCents;
     private Integer availableStock;
     private Long paidOrders;

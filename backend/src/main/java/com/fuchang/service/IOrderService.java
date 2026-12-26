@@ -10,10 +10,12 @@ import java.util.List;
 
 public interface IOrderService extends IService<Order> {
     /**
-     * 同步购票：活动行锁协调限购校验，请求编号保证幂等，事务内预占库存并建单。
-     * 目前使用 MySQL 防超卖，尚未引入 Redis 秒杀与 MQ 异步下单。
+     * 普通票同步购买，按票种加锁检查累计限额，事务内扣库存并建单。
+     * 秒杀票必须先通过申请受理，禁止从此入口绕过限购。
      */
     OrderVO book(long userId, BookingDTO request);
+    /** 仅供消费者在锁定申请行后调用。 */
+    OrderVO bookReserved(long userId, BookingDTO request, LocalDateTime acceptedAt);
     /** 校验普通用户角色，查询其最近的订单。 */
     List<OrderVO> mine(long userId);
     /** 只读取属于当前用户的订单，并补充该订单的电子票。 */
@@ -33,4 +35,7 @@ public interface IOrderService extends IService<Order> {
     CheckInVO checkIn(long organizerId, String code);
     /** 校验主办方角色，只返回其活动对应的订单。 */
     List<OrderVO> organizerOrders(long organizerId);
+
+    /** 不传状态时包含已关闭订单，供活动时间修改校验使用。 */
+    long countForEvent(long eventId, String... statuses);
 }

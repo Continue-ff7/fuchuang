@@ -150,7 +150,8 @@ onUnmounted(() => clearInterval(timer))
           <h3>{{ order.event_title }}</h3>
           <p class="muted">{{ date(order.starts_at) }} · {{ order.venue }}</p>
           <p>
-            {{ order.ticket_name }} × {{ order.quantity }}
+            {{ order.sale_mode === 'SECKILL' ? '【秒杀】' : '' }}{{ order.ticket_name }} ×
+            {{ order.quantity }}
             <span
               v-if="order.status === 'PENDING'"
               class="countdown"
@@ -193,7 +194,8 @@ onUnmounted(() => clearInterval(timer))
       <h2>{{ active.event_title }}</h2>
       <p>{{ date(active.starts_at) }} · {{ active.venue }}</p>
       <p class="muted">
-        {{ active.ticket_name }} × {{ active.quantity }} · 合计 ¥{{ money(active.amount_cents) }}
+        {{ active.sale_mode === 'SECKILL' ? '【秒杀】' : '' }}{{ active.ticket_name }} ×
+        {{ active.quantity }} · 合计 ¥{{ money(active.amount_cents) }}
       </p>
       <p class="order-number">订单 {{ active.id }}</p>
       <template v-if="active.status === 'PENDING'">

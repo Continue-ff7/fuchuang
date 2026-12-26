@@ -13,7 +13,8 @@ import lombok.Data;
 @TableName("fc_ticket")
 @JsonNaming(PropertyNamingStrategies.SnakeCaseStrategy.class)
 public class Ticket {
-    @TableId(type = IdType.INPUT)
+    // MP 插入时生成雪花 ID。用字符串兼容历史 UUID 和前端大整数精度。
+    @TableId(type = IdType.ASSIGN_ID)
     private String id;
     private String orderId;
     private String code;

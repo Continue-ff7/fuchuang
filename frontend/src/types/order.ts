@@ -8,6 +8,7 @@ export interface Ticket {
 export interface Order {
   id: string
   event_title: string
+  sale_mode: 'NORMAL' | 'SECKILL'
   ticket_name: string
   venue: string
   starts_at: string

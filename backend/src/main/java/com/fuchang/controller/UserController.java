@@ -7,6 +7,7 @@ import com.fuchang.dto.SendCodeDTO;
 import com.fuchang.dto.SmsLoginDTO;
 import com.fuchang.dto.UserDTO;
 import com.fuchang.service.IUserService;
+import com.fuchang.service.IProfileService;
 import com.fuchang.vo.LoginVO;
 import com.fuchang.vo.SmsCodeVO;
 import jakarta.servlet.http.HttpServletRequest;
@@ -19,8 +20,9 @@ import org.springframework.web.bind.annotation.*;
 public class UserController {
     private final IUserService userService;
 
-    // 构造函数方法的注入 == @Autowire
-    public UserController(IUserService userService) {
+    private final IProfileService profiles;
+    public UserController(IUserService userService, IProfileService profiles) {
+        this.profiles = profiles;
         this.userService = userService;
     }
 
@@ -48,10 +50,10 @@ public class UserController {
         return Result.ok(userService.register(request));
     }
 
-    /** 返回过滤器已识别的当前用户，不从前端接收用户身份。 */
+    /** 按认证身份刷新当前设备的昵称和头像。 */
     @GetMapping("/me")
-    public Result<UserDTO> me(@AuthenticationPrincipal UserDTO user) {
-        return Result.ok(user);
+    public Result<UserDTO> me(@AuthenticationPrincipal UserDTO user, @RequestHeader("Authorization") String header) {
+        return Result.ok(profiles.current(user.id(), header));
     }
 
     /** 退出当前登录：提取 Token，删除其对应的 Redis 登录记录。 */

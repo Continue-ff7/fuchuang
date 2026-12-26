@@ -19,5 +19,12 @@ public record EventFormDTO(
     @NotNull LocalDateTime endsAt,
     @NotNull LocalDateTime saleStartsAt,
     @NotNull LocalDateTime saleEndsAt,
-    @NotEmpty @Size(max = 5) List<@Valid TicketTypeDTO> tickets
-) {}
+    @NotEmpty @Size(max = 5) List<@Valid TicketTypeDTO> tickets,
+    String posterId
+) {
+    public EventFormDTO(String title, String category, String city, String venue, String address, String description,
+                        LocalDateTime starts, LocalDateTime ends, LocalDateTime opens, LocalDateTime closes,
+                        List<TicketTypeDTO> tickets) {
+        this(title, category, city, venue, address, description, starts, ends, opens, closes, tickets, null);
+    }
+}

@@ -70,6 +70,7 @@ export const useUserStore = defineStore('user', () => {
     token,
     user,
     initialized,
+    applySession,
     isOrganizer,
     signIn,
     signUp,

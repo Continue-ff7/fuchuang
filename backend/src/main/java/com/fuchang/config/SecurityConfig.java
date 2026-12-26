@@ -37,10 +37,10 @@ public class SecurityConfig {
         return http.csrf(csrf -> csrf.disable())
                 .sessionManagement(sessions -> sessions.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers("/api/auth/login", "/api/auth/register", "/api/auth/code", "/api/auth/sms-login", "/api/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/events", "/api/events/*").permitAll()
+                        .requestMatchers("/api/auth/organizer", "/api/auth/login", "/api/auth/register", "/api/auth/code", "/api/auth/sms-login", "/api/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/files/*", "/api/profiles/*", "/api/events", "/api/events/*").permitAll()
                         .requestMatchers("/api/organizer/**").hasRole("ORGANIZER")
-                        .requestMatchers("/api/orders", "/api/orders/**").hasRole("USER")
+                        .requestMatchers("/api/points", "/api/points/**", "/api/feed", "/api/feed/**", "/api/follows/**", "/api/orders", "/api/orders/**").hasRole("USER")
                         .anyRequest().authenticated())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, error) -> {

@@ -10,6 +10,8 @@ const initial = computed(() => Array.from(props.nickname.trim())[0] || '赴')
 const failed = ref(false)
 const imageUrl = computed(() => {
   const value = props.avatar || ''
+  if (value.startsWith('/api/files/'))
+    return (import.meta.env.VITE_API_BASE_URL || '/api') + value.slice(4)
   return /^(https?:\/\/|\/(?!\/))/.test(value) ? value : ''
 })
 watch(

@@ -1,6 +1,29 @@
 server:
   port: ${SERVER_PORT:8081}
 spring:
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 6MB
+  task:
+    scheduling:
+      pool:
+        size: 3
+  rabbitmq:
+    host: ${RABBIT_HOST:192.168.100.128}
+    port: ${RABBIT_PORT:5672}
+    username: ${RABBIT_USERNAME:fuchang}
+    password: ${RABBIT_PASSWORD:74704510}
+    virtual-host: ${RABBIT_VHOST:/fuchang}
+    connection-timeout: 3s
+    publisher-confirm-type: correlated
+    publisher-returns: true
+    template:
+      mandatory: true
+    listener:
+      simple:
+        prefetch: 8
+        default-requeue-rejected: false
   application:
     name: fuchang
   profiles:
@@ -25,6 +48,14 @@ mybatis-plus:
   configuration:
     map-underscore-to-camel-case: true
 app:
+  feed-scan-ms: ${FEED_SCAN_MS:30000}
+  feed-batch-size: ${FEED_BATCH_SIZE:500}
+  minio:
+    endpoint: ${MINIO_ENDPOINT:http://192.168.100.128:9100}
+    bucket: ${MINIO_BUCKET:fuchang}
+    access-key: ${MINIO_ACCESS_KEY:fuchang}
+    secret-key: ${MINIO_SECRET_KEY:74704510}
+  media-cleanup-ms: ${MEDIA_CLEANUP_MS:3600000}
   event-cache:
     key-prefix: "fc:cache:event:detail:"
     lock-key-prefix: "fc:lock:event:detail:"
@@ -32,6 +63,13 @@ app:
     ttl-seconds: ${EVENT_CACHE_TTL_SECONDS:1800}
     jitter-seconds: ${EVENT_CACHE_JITTER_SECONDS:300}
     null-ttl-seconds: ${EVENT_CACHE_NULL_TTL_SECONDS:60}
+    hot-event-ids: ${HOT_EVENT_IDS:}
+    hot-logical-ttl-seconds: ${HOT_CACHE_LOGICAL_TTL_SECONDS:120}
+    hot-max-stale-seconds: ${HOT_CACHE_MAX_STALE_SECONDS:300}
+    local-enabled: ${EVENT_LOCAL_CACHE_ENABLED:true}
+    local-ttl-seconds: ${EVENT_LOCAL_CACHE_TTL_SECONDS:5}
+    local-maximum-size: ${EVENT_LOCAL_CACHE_MAXIMUM_SIZE:1000}
+    warmup-enabled: ${HOT_CACHE_WARMUP_ENABLED:true}
   order-timeout-minutes: ${ORDER_TIMEOUT_MINUTES:10}
   close-scan-ms: ${CLOSE_SCAN_MS:30000}
   seed-demo: ${SEED_DEMO:true}

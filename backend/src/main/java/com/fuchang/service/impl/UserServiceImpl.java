@@ -12,6 +12,7 @@ import com.fuchang.mapper.UserMapper;
 import com.fuchang.service.IRedisAuthService;
 import com.fuchang.service.ISmsSender;
 import com.fuchang.service.IUserService;
+import com.fuchang.service.FeedStreams;
 import com.fuchang.vo.LoginVO;
 import com.fuchang.vo.SmsCodeVO;
 import java.nio.charset.StandardCharsets;
@@ -37,9 +38,11 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     private final TransactionTemplate transactionTemplate;
     private final PasswordEncoder passwordEncoder;
     private final Clock clock;
+    private final FeedStreams streams;
     public UserServiceImpl(IRedisAuthService redisAuthService, ISmsSender smsSender,
                            AuthProperties authProperties, PlatformTransactionManager transactionManager,
-                           PasswordEncoder passwordEncoder, Clock clock) {
+                           PasswordEncoder passwordEncoder, Clock clock, FeedStreams streams) {
+        this.streams = streams;
         this.redisAuthService = redisAuthService;
         this.smsSender = smsSender;
         this.authProperties = authProperties;
@@ -105,6 +108,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
     @Override
     public void logout(String token) {
         redisAuthService.removeToken(token);
+        streams.logout(token);
     }
 
     /** 生成六位验证码，先执行 Redis 限流，再调用短信通道；发送失败尝试清理。 */
@@ -149,9 +153,9 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         return createSession(user);
     }
 
-    /** 为演示初始化创建指定角色账号，密码仍通过哈希保存。 */
+    /** 由可信业务代码创建指定角色账号，密码仍通过哈希保存。 */
     @Override
-    public User createDemoUser(String phone, String nickname, String password, String role) {
+    public User createAccount(String phone, String nickname, String password, String role) {
         User user = newUser(phone, nickname, password, role);
         save(user);
         return user;

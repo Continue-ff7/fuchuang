@@ -925,6 +925,19 @@ label textarea {
   display: flex;
   gap: 12px;
 }
+
+.hot-badge {
+  color: #974523;
+  background: #f4e7d7;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-weight: 600;
+}
+
+.hot-events {
+  border-top: 1px solid #dedfd3;
+  padding-top: 36px;
+}
 .digital-ticket {
   display: flex;
   align-items: center;
@@ -1320,5 +1333,22 @@ td small {
   }
   .profile-name {
     display: none;
+  }
+}
+
+/* 小屏将三个用户导航入口独立成行，避免与头像和退出按钮重叠。 */
+@media (max-width: 480px) {
+  .site-header:has(a[href='/feed']) {
+    height: auto;
+  }
+  .header-inner:has(a[href='/feed']) {
+    padding-block: 12px;
+    row-gap: 10px;
+  }
+  .site-header nav:has(a[href='/feed']) {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+    font-size: 13px;
   }
 }

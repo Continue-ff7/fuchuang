@@ -26,6 +26,12 @@ public class EventController {
     }
 
     /** 查询活动详情；允许匿名浏览已发布活动，主办方可预览自己的草稿。 */
+    /** 首页热门区域：只公开已发布且未结束的精选活动。 */
+    @GetMapping("/hot")
+    public Result<List<EventVO>> hot() {
+        return Result.ok(eventService.hotEvents());
+    }
+
     @GetMapping("/{id}")
     public Result<EventVO> detail(@PathVariable long id, @AuthenticationPrincipal UserDTO user) {
         return Result.ok(eventService.detail(id, user == null ? null : user.id()));

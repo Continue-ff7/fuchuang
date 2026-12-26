@@ -10,11 +10,17 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    ResponseEntity<Result<Void>> oversized() {
+        return ResponseEntity.status(413).body(Result.fail("上传图片不能超过 5 MB"));
+    }
+
     private static final Logger LOG = LoggerFactory.getLogger(ApiExceptionHandler.class);
 
     /** 将可预期的业务异常转换为对应 HTTP 状态和统一 Result。 */

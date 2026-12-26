@@ -1,4 +1,7 @@
 spring:
+  rabbitmq:
+    dynamic: false
+    listener.simple.auto-startup: false
   data:
     redis:
       host: ${REDIS_TEST_HOST:127.0.0.1}
@@ -11,9 +14,13 @@ spring:
     password:
     driver-class-name: org.h2.Driver
 app:
+  recovery-delay: 3600000
+  seckill.stock-prefix: "fc:test:cache:event:detail:seckill:"
   event-cache:
     key-prefix: "fc:test:cache:event:detail:"
     lock-key-prefix: "fc:test:lock:event:detail:"
+    warmup-enabled: false
+    local-enabled: false
   auth:
     key-prefix: "fc:test:auth:"
   seed-demo: false

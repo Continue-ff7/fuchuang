@@ -2,6 +2,7 @@ package com.fuchang.config;
 
 import com.fuchang.dto.EventFormDTO;
 import com.fuchang.dto.TicketTypeDTO;
+import com.fuchang.enums.SaleMode;
 import com.fuchang.service.IEventService;
 import com.fuchang.service.IUserService;
 import java.time.Clock;
@@ -31,9 +32,9 @@ public class DemoData implements ApplicationRunner {
     public void run(ApplicationArguments args) {
         if(!seed || users.count()>0) return;
         LocalDateTime now=LocalDateTime.now(clock);
-        long organizerId=users.createDemoUser("13800000001", "现场发生", password, "ORGANIZER").getId();
-        users.createDemoUser("13800000002", "周末出走计划", password, "USER");
-        users.createDemoUser("13800000003", "另一位主办方", password, "ORGANIZER");
+        long organizerId=users.createAccount("13800000001", "现场发生", password, "ORGANIZER").getId();
+        users.createAccount("13800000002", "周末出走计划", password, "USER");
+        users.createAccount("13800000003", "另一位主办方", password, "ORGANIZER");
         String[][] samples={
             {"落日之后 · 城市独立音乐现场","音乐现场","回声 Livehouse","blue","让声音接管这个夜晚。三组独立乐队，一场关于城市与自由的现场。\n请提前到场检票，现场自由站席。"},
             {"今晚，笑着散场","脱口秀","转角小剧场","orange","把日常里的小尴尬，变成今晚的大笑声。开放麦精选演员同台，欢迎带上朋友一起松口气。"},
@@ -44,7 +45,7 @@ public class DemoData implements ApplicationRunner {
             var sample=samples[i];
             LocalDateTime start=now.plusDays(i+2).withHour(19).withMinute(30).withSecond(0).withNano(0);
             var event=events.create(organizerId,new EventFormDTO(sample[0],sample[1],"上海",sample[2],"上海市徐汇区衡山路 "+(18+i*12)+" 号",sample[4],start,start.plusHours(2),now.minusDays(1),start.minusMinutes(30),List.of(
-                    new TicketTypeDTO("早鸟票",5800+i*1000,20,2),new TicketTypeDTO("普通票",8800+i*1000,80,4))));
+                    new TicketTypeDTO("早鸟票",5800+i*1000,20,1,SaleMode.SECKILL,null,null),new TicketTypeDTO("普通票",8800+i*1000,80,4))));
             events.publish(event.getId(),organizerId);
         }
         // A current session makes the complete check-in flow demonstrable immediately.

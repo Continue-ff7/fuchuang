@@ -17,6 +17,7 @@ public class Event {
     private Long id;
     private Long organizerId;
     private String title;
+    private String poster;
     private String category;
     private String city;
     private String venue;

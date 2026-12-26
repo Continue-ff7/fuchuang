@@ -7,6 +7,17 @@ spring:
 
 # 本地开发时输出 MyBatis SQL、参数及影响行数。
 # 将 SQL_LOG_LEVEL 设置为 INFO 可关闭这类调试日志。
+app:
+  # 本地开发降低轮询频率，单位毫秒。启动预热和事务提交后的首次投递仍立即执行。
+  recovery-delay: ${RECOVERY_DELAY_MS:30000}
+  retry-scan-ms: ${RETRY_SCAN_MS:30000}
+  repair-scan-ms: ${REPAIR_SCAN_MS:60000}
+  warm-scan-ms: ${WARM_SCAN_MS:300000}
+  close-scan-ms: ${CLOSE_SCAN_MS:120000}
+  event-cache:
+    # 本地 MySQL 已新增的三场热门演示活动；环境变量可覆盖为空或其他 ID。
+    hot-event-ids: ${HOT_EVENT_IDS:6,7,8}
+
 logging:
   level:
     com.fuchang.mapper: ${SQL_LOG_LEVEL:DEBUG}

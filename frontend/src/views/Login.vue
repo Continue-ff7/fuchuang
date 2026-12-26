@@ -5,6 +5,10 @@ import { useUserStore } from '@/stores/modules/user'
 import { safeRedirect } from '@/utils/navigation'
 import { sendLoginCode } from '@/api/auth'
 
+import { joinOrganizer } from '@/api/profile'
+const joining = ref(false),
+  city = ref(''),
+  bio = ref('')
 const mode = ref<'password' | 'sms' | 'register'>('password')
 const register = computed(() => mode.value === 'register')
 const phone = ref('')
@@ -25,7 +29,13 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 
+function startJoin() {
+  joining.value = true
+  switchMode('register')
+}
+
 function toggleMode() {
+  joining.value = false
   switchMode(register.value ? 'password' : 'register')
 }
 
@@ -69,6 +79,18 @@ async function submit() {
   error.value = ''
   try {
     const credentials = { phone: phone.value, password: password.value }
+    if (joining.value) {
+      userStore.applySession(
+        await joinOrganizer(
+          { ...credentials, nickname: nickname.value },
+          code.value,
+          city.value,
+          bio.value,
+        ),
+      )
+      await router.push('/me')
+      return
+    }
     if (mode.value === 'sms') {
       await userStore.signInBySms({ phone: phone.value, code: code.value })
     } else if (register.value) {
@@ -100,7 +122,7 @@ async function submit() {
       class="panel login-form"
       @submit.prevent="submit"
     >
-      <h2>{{ register ? '创建账号' : '欢迎回来' }}</h2>
+      <h2>{{ joining ? '主办方入驻' : register ? '创建账号' : '欢迎回来' }}</h2>
       <div
         v-if="!register"
         class="login-tabs"
@@ -136,7 +158,7 @@ async function submit() {
         />
       </label>
       <label v-if="register">
-        昵称
+        {{ joining ? '主办方名称' : '昵称' }}
         <input
           v-model="nickname"
           required
@@ -156,7 +178,27 @@ async function submit() {
           placeholder="请输入密码"
         />
       </label>
-      <label v-else>
+      <template v-if="joining">
+        <label>
+          所在城市
+          <input
+            v-model.trim="city"
+            required
+            maxlength="30"
+          />
+        </label>
+        <label>
+          主办方简介
+          <textarea
+            v-model.trim="bio"
+            required
+            maxlength="500"
+            rows="3"
+          />
+        </label>
+        <small>请用未注册手机号入驻。入驻后可在个人中心上传头像及背景图。</small>
+      </template>
+      <label v-if="mode === 'sms' || joining">
         验证码
         <div class="sms-code-input">
           <input
@@ -202,7 +244,7 @@ async function submit() {
         class="button"
         :disabled="busy || sending"
       >
-        {{ busy ? '正在提交…' : register ? '注册并登录' : '登录赴场' }}
+        {{ busy ? '正在提交…' : joining ? '确认入驻' : register ? '注册并登录' : '登录赴场' }}
       </button>
       <button
         type="button"
@@ -211,6 +253,15 @@ async function submit() {
         @click="toggleMode"
       >
         {{ register ? '已有账号？去登录' : '第一次来？创建账号' }}
+      </button>
+      <button
+        v-if="!joining"
+        type="button"
+        class="outline"
+        :disabled="busy || sending"
+        @click="startJoin"
+      >
+        我是主办方 · 申请入驻 ↗
       </button>
       <div class="demo-info">
         <b>本地演示账号</b>

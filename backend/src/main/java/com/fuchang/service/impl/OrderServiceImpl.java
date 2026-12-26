@@ -1,5 +1,6 @@
 package com.fuchang.service.impl;
 
+import com.fuchang.service.IEarlyStockService;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.fuchang.common.BusinessException;
 import com.fuchang.dto.BookingDTO;
@@ -9,10 +10,15 @@ import com.fuchang.entity.StockLog;
 import com.fuchang.entity.Ticket;
 import com.fuchang.entity.TicketType;
 import com.fuchang.mapper.EventMapper;
+import com.fuchang.service.IEarlyRequestService;
+import com.fuchang.mapper.QualificationMapper;
+import com.fuchang.enums.SaleMode;
+import com.fuchang.event.OrderCreated;
+import org.springframework.context.ApplicationEventPublisher;
 import com.fuchang.mapper.OrderMapper;
 import com.fuchang.mapper.StockLogMapper;
-import com.fuchang.mapper.TicketMapper;
-import com.fuchang.mapper.TicketTypeMapper;
+import com.fuchang.service.ITicketService;
+import com.fuchang.service.ITicketTypeService;
 import com.fuchang.service.IOrderService;
 import com.fuchang.service.IUserService;
 import com.fuchang.vo.CheckInVO;
@@ -22,6 +28,7 @@ import java.time.Clock;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -30,70 +37,96 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements IOrderService {
     private final EventMapper eventMapper;
-    private final TicketTypeMapper ticketTypeMapper;
-    private final TicketMapper ticketMapper;
+    private final ITicketTypeService ticketTypeService;
+    private final ITicketService ticketService;
     private final StockLogMapper stockLogMapper;
     private final Clock clock;
     private final int timeoutMinutes;
     private final IUserService userService;
+    private final QualificationMapper qualifications;
+    private final ApplicationEventPublisher publisher;
+    private final IEarlyStockService earlyStock;
+    private final IEarlyRequestService earlyRequestService;
 
-    public OrderServiceImpl(EventMapper eventMapper, TicketTypeMapper ticketTypeMapper,
-                            TicketMapper ticketMapper, StockLogMapper stockLogMapper, Clock clock,
+
+    public OrderServiceImpl(EventMapper eventMapper, ITicketTypeService ticketTypeService,
+                            ITicketService ticketService, StockLogMapper stockLogMapper, Clock clock,
                             @Value("${app.order-timeout-minutes}") int timeoutMinutes,
-                            IUserService userService) {
+                            IUserService userService, QualificationMapper qualifications,
+                            ApplicationEventPublisher publisher, IEarlyStockService earlyStock, IEarlyRequestService earlyRequestService) {
+        this.earlyStock = earlyStock;
+        this.earlyRequestService = earlyRequestService;
+        this.qualifications = qualifications;
+        this.publisher = publisher;
         if (timeoutMinutes < 1) {
             throw new IllegalArgumentException("Order timeout must be positive");
         }
         this.eventMapper = eventMapper;
-        this.ticketTypeMapper = ticketTypeMapper;
-        this.ticketMapper = ticketMapper;
+        this.ticketTypeService = ticketTypeService;
+        this.ticketService = ticketService;
         this.stockLogMapper = stockLogMapper;
         this.clock = clock;
         this.timeoutMinutes = timeoutMinutes;
         this.userService = userService;
     }
 
-    /**
-     * 同步购票：活动行锁协调限购校验，请求编号保证幂等，事务内预占库存并建单。
-     * 目前使用 MySQL 防超卖，尚未引入 Redis 秒杀与 MQ 异步下单。
-     */
+    /** 普通票同步建单，内部请求号仅供消费者使用。 */
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public OrderVO book(long userId, BookingDTO request) {
+        if (request.requestKey().startsWith("early_")) throw new BusinessException(400, "保留请求编号");
+        return place(userId, request, null);
+    }
+
+    /** 加入消费者事务，订单、流水和申请成功标志一起提交。 */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public OrderVO bookReserved(long userId, BookingDTO request, LocalDateTime acceptedAt) {
+        return place(userId, request, acceptedAt);
+    }
+
+    /** 普通票按累计限购校验，秒杀票按受理时间校验，两者共用扣库存与建单。 */
+    private OrderVO place(long userId, BookingDTO request, LocalDateTime acceptedAt) {
         userService.requireRole(userId, "USER");
-        TicketType type = ticketTypeMapper.selectById(request.ticketTypeId());
+        TicketType type = ticketTypeService.getById(request.ticketTypeId());
         if (type == null) {
             throw new BusinessException(404, "票种不存在");
         }
-        // 同一活动的预占串行校验，READ_COMMITTED 确保等待锁后读取到最新的限购占用。
-        Event event = eventMapper.selectForUpdate(type.getEventId());
-        Order existing = baseMapper.selectByRequest(userId, request.requestKey());
+        if (acceptedAt != null && (!type.isEarlyBird() || request.quantity() != 1)) {
+            throw new BusinessException(409, "早鸟票配置已改变");
+        }
+        if (type.isEarlyBird() && acceptedAt == null)
+            throw new BusinessException(409, "请使用秒杀入口");
+        Event event = eventMapper.selectForShare(type.getEventId());
+        // 普通票按票种串行检查累计限额。秒杀已在受理时取得唯一购买资格。
+        if (acceptedAt == null) type = ticketTypeService.lockTicket(type.getId());
+        Order existing = lambdaQuery()
+                .eq(Order::getUserId, userId)
+                .eq(Order::getRequestKey, request.requestKey()).one();
         if (existing != null) {
-            if (existing.getTicketTypeId() != request.ticketTypeId()
-                    || existing.getQuantity() != request.quantity()) {
-                throw new BusinessException(409, "请求编号已用于另一笔购买，请刷新后重试");
-            }
-            return detail(userId, existing.getId());
+            return replay(userId, request, existing);
         }
         LocalDateTime now = LocalDateTime.now(clock);
-        if (!"PUBLISHED".equals(event.getStatus()) || now.isBefore(event.getSaleStartsAt())
-                || !now.isBefore(event.getSaleEndsAt())) {
+        // 排队期间跨越停售时间，按受理时间判断；活动已开始则不能再出票。
+        LocalDateTime saleTime = acceptedAt == null ? now : acceptedAt;
+        if (!"PUBLISHED".equals(event.getStatus()) || saleTime.isBefore(type.opens(event))
+                || !saleTime.isBefore(type.closes(event)) || !now.isBefore(event.getStartsAt())) {
             throw new BusinessException(409, "当前不在售票时间内");
         }
-        int occupied = baseMapper.countOccupied(userId, request.ticketTypeId());
+        int occupied = acceptedAt == null ? baseMapper.countOccupied(userId, request.ticketTypeId()) : 0;
         if (occupied + request.quantity() > type.getPerUserLimit()) {
             throw new BusinessException(409, "超过该票种的每人购买上限");
         }
-        if (ticketTypeMapper.reserve(request.ticketTypeId(), request.quantity()) == 0) {
+        if (ticketTypeService.reserve(request.ticketTypeId(), request.quantity()) == 0) {
             throw new BusinessException(409, "余票不足");
         }
         Order order = new Order();
-        order.setId(UUID.randomUUID().toString());
         order.setRequestKey(request.requestKey());
         order.setUserId(userId);
         order.setEventId(event.getId());
         order.setTicketTypeId(type.getId());
         order.setEventTitle(event.getTitle());
+        order.setSaleMode(type.getSaleMode());
         order.setTicketName(type.getName());
         order.setVenue(event.getVenue());
         order.setStartsAt(event.getStartsAt());
@@ -104,25 +137,44 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         order.setCreatedAt(now);
         save(order);
         logStock(order, "RESERVE");
+        publisher.publishEvent(new OrderCreated(order.getId()));
         return detail(userId, order.getId());
+    }
+
+    /** 请求重试只返回原订单，禁止用同一个编号更换票种或数量。 */
+    private OrderVO replay(long userId, BookingDTO request, Order existing) {
+        if (existing.getTicketTypeId() != request.ticketTypeId() || existing.getQuantity() != request.quantity()) {
+            throw new BusinessException(409, "请求编号已用于另一笔购买，请刷新后重试");
+        }
+        return detail(userId, existing.getId());
     }
 
     /** 校验普通用户角色，查询其最近的订单。 */
     @Override
     public List<OrderVO> mine(long userId) {
         userService.requireRole(userId, "USER");
-        return baseMapper.selectByUser(userId);
+        return lambdaQuery().eq(Order::getUserId, userId)
+                .orderByDesc(Order::getCreatedAt, Order::getId)
+                .last("LIMIT 100").list().stream().map(this::toOrderVO).toList();
+    }
+
+    private OrderVO toOrderVO(Order order) {
+        if (order == null) return null;
+        OrderVO view = new OrderVO();
+        BeanUtils.copyProperties(order, view);
+        return view;
     }
 
     /** 只读取属于当前用户的订单，并补充该订单的电子票。 */
     @Override
     public OrderVO detail(long userId, String id) {
         userService.requireRole(userId, "USER");
-        OrderVO order = baseMapper.selectOwned(id, userId);
+        OrderVO order = toOrderVO(lambdaQuery()
+                .eq(Order::getId, id).eq(Order::getUserId, userId).one());
         if (order == null) {
             throw new BusinessException(404, "订单不存在");
         }
-        order.setTickets(ticketMapper.selectByOrder(id));
+        order.setTickets(ticketService.selectByOrder(id));
         return order;
     }
 
@@ -148,14 +200,16 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
             result.setMessage("订单已超时，库存已释放");
             return result;
         }
-        baseMapper.markPaid(id, now);
+        boolean paid = lambdaUpdate().eq(Order::getId, id).eq(Order::getStatus, "PENDING")
+                .set(Order::getStatus, "PAID").set(Order::getPaidAt, now).update();
+        if (!paid) throw new IllegalStateException("支付状态发生变化");
         for (int i = 0; i < order.getQuantity(); i++) {
             Ticket ticket = new Ticket();
-            ticket.setId(UUID.randomUUID().toString());
+            // 主键由 MP 生成，核销凭证仍使用独立的随机码。
             ticket.setOrderId(id);
             ticket.setCode(UUID.randomUUID().toString().replace("-", ""));
             ticket.setStatus("VALID");
-            ticketMapper.insert(ticket);
+            ticketService.save(ticket);
         }
         logStock(order, "CONFIRM");
         return detail(userId, id);
@@ -179,7 +233,11 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     /** 分页挑选已过期的待支付订单 ID，供定时任务逐笔处理。 */
     @Override
     public List<String> listExpiredIds(LocalDateTime now, int limit) {
-        return baseMapper.selectExpiredIds(now, limit);
+        if (limit <= 0) return List.of();
+        return lambdaQuery().select(Order::getId)
+                .eq(Order::getStatus, "PENDING").le(Order::getExpiresAt, now)
+                .orderByAsc(Order::getExpiresAt).last("LIMIT " + limit)
+                .list().stream().map(Order::getId).toList();
     }
 
     /** 事务内锁定并重新检查订单，仍为超时待支付状态时才关单。 */
@@ -207,13 +265,22 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
      * 由事务方法调用，状态条件更新避免重复释放。
      */
     private void closeLocked(Order order) {
-        if (baseMapper.markClosed(order.getId(), LocalDateTime.now(clock)) == 0) {
+        boolean closed = lambdaUpdate().eq(Order::getId, order.getId()).eq(Order::getStatus, "PENDING")
+                .set(Order::getStatus, "CLOSED").set(Order::getClosedAt, LocalDateTime.now(clock)).update();
+        if (!closed) {
             return;
         }
-        if (ticketTypeMapper.release(order.getTicketTypeId(), order.getQuantity()) != 1) {
+        if (ticketTypeService.release(order.getTicketTypeId(), order.getQuantity()) != 1) {
             throw new IllegalStateException("库存释放与订单预占记录不一致");
         }
         logStock(order, "RELEASE");
+        if (order.getSaleMode() == SaleMode.SECKILL) {
+            String id = earlyRequestService.byOrder(order.getId());
+            if (id == null || !earlyRequestService.close(order.getId()))
+                throw new IllegalStateException("秒杀订单缺少有效申请");
+            qualifications.release(order.getTicketTypeId(), order.getUserId(), id);
+            earlyStock.releaseAfterCommit(order.getTicketTypeId(), order.getUserId(), "early_" + id);
+        }
     }
 
     /** 记录订单的库存预占、确认或释放流水，随调用方事务一起提交。 */
@@ -232,7 +299,7 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     @Transactional
     public CheckInVO checkIn(long organizerId, String code) {
         userService.requireRole(organizerId, "ORGANIZER");
-        TicketCheckVO ticket = ticketMapper.selectForCheckIn(code);
+        TicketCheckVO ticket = ticketService.selectForCheckIn(code);
         if (ticket == null || ticket.getOrganizerId() != organizerId) {
             throw new BusinessException(404, "票券不存在或不属于你的活动");
         }
@@ -246,7 +313,9 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
         if (now.isBefore(ticket.getStartsAt().minusHours(2)) || !now.isBefore(ticket.getEndsAt())) {
             throw new BusinessException(409, "可在活动开始前两小时至结束前核销");
         }
-        ticketMapper.markUsed(ticket.getId(), organizerId, now);
+        if (!ticketService.markUsed(ticket.getId(), organizerId, now)) {
+            throw new BusinessException(409, "票券状态已变化，请刷新后重试");
+        }
         return new CheckInVO("核销成功", false, ticket.getEventTitle(), ticket.getTicketName());
     }
 
@@ -255,5 +324,13 @@ public class OrderServiceImpl extends ServiceImpl<OrderMapper, Order> implements
     public List<OrderVO> organizerOrders(long organizerId) {
         userService.requireRole(organizerId, "ORGANIZER");
         return baseMapper.selectByOrganizer(organizerId);
+    }
+
+    /** 不传状态时包含已关闭订单，供活动时间修改校验使用。 */
+    @Override
+    public long countForEvent(long eventId, String... statuses) {
+        return lambdaQuery()
+                .eq(Order::getEventId, eventId)
+                .in(statuses.length > 0, Order::getStatus, (Object[]) statuses).count();
     }
 }

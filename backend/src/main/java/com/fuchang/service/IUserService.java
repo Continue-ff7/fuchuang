@@ -27,6 +27,6 @@ public interface IUserService extends IService<User> {
     void requireRole(long userId, String role);
     /** 删除当前 Token 的登录记录，不影响其他设备的 Token。 */
     void logout(String token);
-    /** 为演示初始化创建指定角色账号，密码仍通过哈希保存。 */
-    User createDemoUser(String phone, String nickname, String password, String role);
+    /** 由可信业务代码创建指定角色账号，密码仍通过哈希保存。 */
+    User createAccount(String phone, String nickname, String password, String role);
 }

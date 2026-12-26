@@ -19,6 +19,14 @@ import org.springframework.stereotype.Service;
 
 @Service
 public class RedisAuthServiceImpl implements IRedisAuthService {
+    private static final DefaultRedisScript<Long> REFRESH_PROFILE = longScript("refresh-profile.lua");
+
+    /** 更新当前会话的展示字段，退出或过期后不能重新生成登录态。 */
+    public void refreshProfile(String token, UserDTO user) {
+        redis.execute(REFRESH_PROFILE, List.of(tokenKey(token)), Long.toString(user.id()),
+                user.nickname(), user.avatar() == null ? "" : user.avatar());
+    }
+
     private static final DefaultRedisScript<Long> ISSUE_CODE = longScript("issue-code.lua");
     private static final DefaultRedisScript<Long> CONSUME_CODE = longScript("consume-code.lua");
     private static final DefaultRedisScript<Long> DISCARD_CODE = longScript("discard-code.lua");
@@ -97,6 +105,16 @@ public class RedisAuthServiceImpl implements IRedisAuthService {
         String avatar = user.get("avatar");
         return new UserDTO(Long.parseLong(user.get("id")), user.get("phone"), user.get("nickname"),
                 user.get("role"), avatar == null || avatar.isBlank() ? null : avatar);
+    }
+
+    /** 被动连接、心跳和未读同步只读会话，不给后台页面无限续期。 */
+    @Override
+    public UserDTO peek(String token) {
+        if (token == null || !token.matches("[a-f0-9]{64}")) return null;
+        Map<String,String> fields = redis.<String,String>opsForHash().entries(tokenKey(token));
+        if (fields.isEmpty()) return null;
+        return new UserDTO(Long.parseLong(fields.get("id")), fields.get("phone"),
+                fields.get("nickname"), fields.get("role"), fields.get("avatar"));
     }
 
     /** 删除指定 Token 的 Redis 登录记录，使其立即失效。 */

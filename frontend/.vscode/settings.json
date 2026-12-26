@@ -1,4 +1,8 @@
 {
+  "vetur.validation.script": false,
+  "vetur.validation.template": false,
+  "vetur.validation.interpolation": false,
+  "vetur.validation.templateProps": false,
   "typescript.tsdk": "node_modules/typescript/lib",
   "typescript.enablePromptUseWorkspaceTsdk": true,
   "editor.formatOnSave": true,

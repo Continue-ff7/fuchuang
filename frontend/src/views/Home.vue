@@ -1,11 +1,14 @@
 <script setup lang="ts">
 import { ref, onMounted } from 'vue'
-import { getEvents } from '@/api/event'
+import { getEvents, getHotEvents } from '@/api/event'
 import { date, money } from '@/utils/format'
 import type { Event } from '@/types/event'
 import Poster from '@/components/Poster.vue'
 
 const events = ref<Event[]>([])
+const hotEvents = ref<Event[]>([])
+const hotError = ref('')
+const hotLoading = ref(true)
 const category = ref('')
 const keyword = ref('')
 const loading = ref(true)
@@ -31,7 +34,23 @@ function choose(value: string) {
   void load()
 }
 
-onMounted(load)
+/** 热门区独立加载，失败不影响分类搜索和普通活动列表。 */
+async function loadHot() {
+  hotLoading.value = true
+  hotError.value = ''
+  try {
+    hotEvents.value = await getHotEvents()
+  } catch (cause) {
+    hotError.value = (cause as Error).message
+  } finally {
+    hotLoading.value = false
+  }
+}
+
+onMounted(() => {
+  void load()
+  void loadHot()
+})
 </script>
 <template>
   <section class="hero page-width">
@@ -76,6 +95,65 @@ onMounted(load)
         <br />
         有约 ↗
       </div>
+    </div>
+  </section>
+  <section
+    v-if="hotLoading || hotEvents.length || hotError"
+    class="page-width discover hot-events"
+    aria-labelledby="hot-events-heading"
+  >
+    <div class="section-heading">
+      <div>
+        <p class="eyebrow">提前安排你的下一场</p>
+        <h2 id="hot-events-heading">热门现场</h2>
+      </div>
+      <span class="muted">精选城市活动</span>
+    </div>
+    <p
+      v-if="hotError"
+      class="message error"
+      role="alert"
+    >
+      {{ hotError }}
+      <button @click="loadHot">重新加载热门</button>
+    </p>
+    <p
+      v-else-if="hotLoading"
+      class="empty"
+    >
+      正在加载热门现场…
+    </p>
+    <div
+      v-else
+      class="event-grid"
+    >
+      <RouterLink
+        v-for="event in hotEvents"
+        :key="event.id"
+        :to="`/events/${event.id}`"
+        class="event-card"
+      >
+        <Poster
+          :path="event.poster"
+          :draft="event.status === 'DRAFT'"
+          :theme="event.theme"
+          :category="event.category"
+          :title="event.title"
+        />
+        <div class="card-meta">
+          <span class="hot-badge">热门推荐</span>
+          <span>{{ event.city }}</span>
+        </div>
+        <h3>{{ event.title }}</h3>
+        <p class="muted">{{ date(event.starts_at) }} · {{ event.venue }}</p>
+        <div class="card-bottom">
+          <span>
+            <b>¥{{ money(event.min_price_cents) }}</b>
+            起
+          </span>
+          <span class="card-arrow">↗</span>
+        </div>
+      </RouterLink>
     </div>
   </section>
   <section
@@ -140,12 +218,20 @@ onMounted(load)
         class="event-card"
       >
         <Poster
+          :path="event.poster"
+          :draft="event.status === 'DRAFT'"
           :theme="event.theme"
           :category="event.category"
           :title="event.title"
         />
         <div class="card-meta">
           <span>{{ event.category }}</span>
+          <span
+            v-if="event.hot"
+            class="hot-badge"
+          >
+            热门
+          </span>
           <span>{{ event.city }}</span>
         </div>
         <h3>{{ event.title }}</h3>

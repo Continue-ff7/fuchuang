@@ -20,6 +20,7 @@ export const statusName: Record<string, string> = {
   CLOSED: '已关闭',
   DRAFT: '草稿',
   PUBLISHED: '已发布',
+  OFFLINE: '已下架',
   USED: '已核销',
   VALID: '待核销',
 }

@@ -3,22 +3,46 @@
 <mapper namespace="com.fuchang.mapper.EventMapper">
 
   <sql id="eventView">
-    SELECT e.*, u.nickname AS organizer_name,
+    SELECT e.*, u.nickname AS organizer_name, u.avatar AS organizer_avatar,
       (SELECT MIN(t.price_cents) FROM fc_ticket_type t WHERE t.event_id = e.id) AS min_price_cents,
       (SELECT SUM(t.available_stock) FROM fc_ticket_type t WHERE t.event_id = e.id) AS available_stock,
       (SELECT COUNT(*) FROM fc_order o WHERE o.event_id = e.id AND o.status = 'PAID') AS paid_orders
     FROM fc_event e JOIN fc_user u ON e.organizer_id = u.id
   </sql>
+  <select flushCache="true" id="selectForShare" resultType="com.fuchang.entity.Event">
+    SELECT * FROM fc_event WHERE id = #{id}
+    <choose>
+      <when test="_databaseId == 'h2'">FOR UPDATE</when>
+      <otherwise>FOR SHARE</otherwise>
+    </choose>
+  </select>
   <select id="selectForUpdate" resultType="com.fuchang.entity.Event">
     SELECT * FROM fc_event WHERE id = #{id} FOR UPDATE
   </select>
   <select id="selectDetail" resultType="com.fuchang.vo.EventVO">
-    SELECT e.*, u.nickname AS organizer_name
+    SELECT e.*, u.nickname AS organizer_name, u.avatar AS organizer_avatar
     FROM fc_event e JOIN fc_user u ON e.organizer_id = u.id WHERE e.id = #{id}
   </select>
-  <select id="selectPaidOrders" resultType="long">
-    SELECT COUNT(*) FROM fc_order WHERE event_id = #{id} AND status = 'PAID'
+  <select id="selectHotEvents" resultType="com.fuchang.vo.EventVO">
+    <include refid="eventView"/> WHERE e.status = 'PUBLISHED' AND e.ends_at &gt; #{now}
+    AND e.id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY e.starts_at, e.id LIMIT 6
   </select>
+  <select id="selectWarmupIds" resultType="long">
+    SELECT id FROM fc_event WHERE status = 'PUBLISHED' AND ends_at &gt; #{now} AND id IN
+    <foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
+    ORDER BY id
+  </select>
+  <update id="updateIntroduction">
+    UPDATE fc_event SET title = #{form.title}, venue = #{form.venue},
+      address = #{form.address}, description = #{form.description}
+    <if test="form.startsAt != null">
+      , starts_at = #{form.startsAt}, ends_at = #{form.endsAt},
+        sale_starts_at = #{form.saleStartsAt}, sale_ends_at = #{form.saleEndsAt}
+    </if>
+    WHERE id = #{id} AND organizer_id = #{organizerId}
+  </update>
   <select id="selectBrowse" resultType="com.fuchang.vo.EventVO">
     <include refid="eventView"/> WHERE e.status = 'PUBLISHED'
     <if test="category != null and category != ''">AND e.category = #{category}</if>
